@@ -13,7 +13,8 @@ machine. The helper reads the tags and resolves streams with your own yt-dlp ins
 and configuration. See the plugin's README for how to start it.
 
 Add the YouTube source from Add Source first. New tags are picked up when that source is
-refreshed (Sources → YouTube → Refresh); pairing then continues by itself.
+resynced (select YouTube, then Resync Library / F5 in the main menu); pairing then continues
+by itself.
 """
 author = "mikwee"
 license = "MIT"
@@ -55,7 +56,7 @@ group = "Playback"
 key = "sync"
 kind = "button"
 label = "Pair tagged videos"
-description = "Reads the video tags of local tracks again and pairs every tagged track whose video is already in the YouTube source. If new videos were found, refresh the YouTube source in Sources and they pair automatically."
+description = "Reads the video tags of local tracks again and pairs every tagged track whose video is already in the YouTube source. If new videos were found, select YouTube and press Resync Library (F5); they pair automatically."
 action = "sync_now"
 group = "Actions"
 

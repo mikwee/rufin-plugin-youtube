@@ -488,7 +488,7 @@ local function do_sync(force: boolean): (string, boolean)
     )
     if new_videos > 0 then
         message ..= string.format(
-            ", %d new videos need a source refresh (Sources → YouTube → Refresh)",
+            ", %d new videos need a resync (select YouTube, then Resync Library / F5)",
             new_videos
         )
     end
@@ -533,7 +533,7 @@ local function auto_sync()
     if not ok then
         rufin.log.warn("YouTube: automatic pairing failed: " .. tostring(result))
     elseif needs_refresh == true and not pending then
-        rufin.notice.show("New tagged videos are waiting; refresh the YouTube source in Sources to load them.")
+        rufin.notice.show("New tagged videos are waiting; select YouTube and press Resync Library (F5) to load them.")
     end
 end
 

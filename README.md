@@ -82,10 +82,15 @@ Rufin refreshes the plugin's source by calling the plugin, and the plugin cannot
 refresh of its own source from inside a plugin call (Rufin runs both on the same sandboxed
 instance). So:
 
-- Newly tagged files are picked up when the YouTube source is refreshed:
-  **Sources → YouTube → Refresh** (Rufin also checks service sources automatically each day).
-  If you press **Pair tagged videos** first, it tells you how many new videos need a refresh.
-  After the source is refreshed, pairing continues automatically.
+- Newly tagged files are picked up when the YouTube source is resynced:
+  1. Select **YouTube** as the current source (main menu **☰ → Select Source → YouTube**, or the
+     source switcher in the sidebar).
+  2. Choose **Resync Library** in the main menu, or press **F5** (**Primary+R** on macOS).
+     In the web UI, **Preferences → Sources → YouTube → Resync Library** does the same.
+
+  Rufin also checks service sources automatically each day. If you press **Pair tagged
+  videos** first, it tells you how many new videos need a resync. After the source is
+  resynced, pairing continues automatically; press **Pair tagged videos** if it does not.
 - Changing a tag from one video to another updates the pairing on the next
   **Pair tagged videos** run.
 - Removing a `video` tag does not unpair the track automatically. Unpair it in Rufin, or
@@ -103,7 +108,7 @@ instance). So:
     with `yt-dlp`/`ffmpeg`, and caches the result in the helper's cache directory. The first
     play of a video waits for that download; later plays start at once and seek normally.
 - **Pair tagged videos**: reads tags, pairs tracks whose videos are already in the source,
-  and reports how many new videos need a source refresh.
+  and reports how many new videos need a resync.
 - **Re-pair all tagged videos**: overrides manual unpairing and pairs every tagged track.
 - **Check helper**: shows whether the helper is reachable, how many videos it knows, and
   whether `mutagen` is available.
