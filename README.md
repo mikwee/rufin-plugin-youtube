@@ -1,0 +1,148 @@
+# Rufin YouTube plugin
+
+A Rufin plugin that turns the `video` tags of your local music files into YouTube music
+videos and pairs each video with its track.
+
+With Rufin's Video toggle on, a paired track plays its YouTube music video in place of the
+local file (video and audio from YouTube). With the Video toggle off, the local audio file
+plays as usual. If the video cannot be opened, Rufin falls back to the local file.
+
+## How it works
+
+- The **plugin** adds a music service source named **YouTube**. Its library is the set of
+  YouTube videos found in local files' `video` tags (MP3 `TXXX:video`, FLAC/Opus `video`,
+  M4A `----:com.apple.iTunes:video`), and each video is added to Rufin as a video track.
+- When the source or library changes, the plugin pairs every tagged local track with its
+  video track using `rufin.library.pair_video`.
+- The **helper** is a small local server because the plugin sandbox cannot run programs or
+  read arbitrary files. It reads the tags with [mutagen](https://mutagen.readthedocs.io/) and
+  resolves streams with your own `yt-dlp` installation and configuration (cookies, JavaScript
+  runtime, PO token provider, format selection, and so on). The helper only listens on
+  `127.0.0.1`.
+
+## Requirements
+
+- Rufin 0.23 or newer (plugin API level 1)
+- Python 3 with `mutagen`:
+  ```sh
+  python3 -m pip install mutagen
+  ```
+  (or your distribution's `python3-mutagen` package)
+- A working `yt-dlp` in `PATH` (or `~/.local/bin/yt-dlp`), with whatever configuration your
+  YouTube setup needs. Test it first with:
+  ```sh
+  yt-dlp -f "best[height<=360]" -g "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+  ```
+- `ffmpeg` if you choose one of the 1080p/720p/480p/360p download-once quality options
+
+## Setup
+
+1. Start the helper on the same machine as Rufin (outside the Flatpak sandbox):
+   ```sh
+   python3 helper/rufin_youtube_helper.py
+   ```
+   It listens on `http://127.0.0.1:8765` and keeps its cache in
+   `~/.cache/rufin-youtube-helper` (tags and, for download-once qualities, merged videos).
+   Use `--port`, `--cache-dir`, `--yt-dlp` or `--yt-dlp-timeout` to change the defaults.
+
+2. Optional: keep the helper running with a systemd user service. Adjust the paths to match
+   where you cloned this repository and where `yt-dlp` is installed:
+
+   ```ini
+   # ~/.config/systemd/user/rufin-youtube-helper.service
+   [Unit]
+   Description=Rufin YouTube plugin helper
+   After=network-online.target
+
+   [Service]
+   ExecStart=/usr/bin/python3 %h/path/to/rufin-plugin-youtube/helper/rufin_youtube_helper.py --yt-dlp %h/.local/bin/yt-dlp
+   Restart=on-failure
+
+   [Install]
+   WantedBy=default.target
+   ```
+
+   ```sh
+   systemctl --user daemon-reload
+   systemctl --user enable --now rufin-youtube-helper.service
+   ```
+
+3. In Rufin: **Plugins → Add Source** and pick this folder.
+
+4. In Rufin: **Add Source → YouTube**. The first scan asks the helper to read the tags of
+   your local tracks, adds the tagged videos as video tracks in the new source, and pairs
+   them with their local tracks.
+
+If the YouTube source was already added before the helper had read the tags, or if
+pairing has not run yet, open the plugin's settings and press **Pair tagged videos**.
+
+## Adding or changing tags later
+
+Rufin refreshes the plugin's source by calling the plugin, and the plugin cannot trigger a
+refresh of its own source from inside a plugin call (Rufin runs both on the same sandboxed
+instance). So:
+
+- Newly tagged files are picked up when the YouTube source is refreshed:
+  **Sources → YouTube → Refresh** (Rufin also checks service sources automatically each day).
+  If you press **Pair tagged videos** first, it tells you how many new videos need a refresh.
+  After the source is refreshed, pairing continues automatically.
+- Changing a tag from one video to another updates the pairing on the next
+  **Pair tagged videos** run.
+- Removing a `video` tag does not unpair the track automatically. Unpair it in Rufin, or
+  leave it as is. Pressing **Re-pair all tagged videos** pairs every currently tagged track
+  again, including videos you unpaired by hand.
+
+## Settings
+
+- **Helper address**: where the helper listens. Leave empty for `http://127.0.0.1:8765`.
+- **Video quality**:
+  - *Best single file* starts immediately and serves the best progressive (video + audio in
+    one file) format `yt-dlp` reports. Depending on YouTube and your cookies this is often
+    360p or 720p.
+  - *1080p / 720p / 480p / 360p* downloads the best video and audio separately, merges them
+    with `yt-dlp`/`ffmpeg`, and caches the result in the helper's cache directory. The first
+    play of a video waits for that download; later plays start at once and seek normally.
+- **Pair tagged videos**: reads tags, pairs tracks whose videos are already in the source,
+  and reports how many new videos need a source refresh.
+- **Re-pair all tagged videos**: overrides manual unpairing and pairs every tagged track.
+- **Check helper**: shows whether the helper is reachable, how many videos it knows, and
+  whether `mutagen` is available.
+
+The plugin remembers which pairs it applied, so a video you unpair in Rufin is not silently
+paired again unless you press **Re-pair all tagged videos**.
+
+## Helper endpoints
+
+The helper only accepts requests on localhost and only deals in search-free video IDs and
+local file URIs, so it cannot be used as a general proxy:
+
+| Endpoint | Purpose |
+| --- | --- |
+| `GET /health` | Helper status, `yt-dlp` path, `mutagen` availability, known video count |
+| `GET /videos` | Videos discovered in the last tag scan |
+| `POST /tags` | `{ "files": ["file:///...", ...] }` — reads `video` tags and returns `{ files, videos, changed }` |
+| `GET /prepare?id=<videoId>&q=<quality>` | Resolves the stream (or downloads/merges it for a fixed quality) |
+| `GET /stream?id=<videoId>&q=<quality>` | Streams the media with HTTP `Range` support |
+
+## Troubleshooting
+
+- **"YouTube helper ... did not answer"**: start the helper (or check its systemd service)
+  and make sure its port matches the plugin's **Helper address** setting.
+- **"Python module 'mutagen' is not installed"**: install `mutagen` for the Python that runs
+  the helper.
+- **yt-dlp fails or YouTube asks you to sign in**: test the same video with your normal
+  `yt-dlp` command. The helper uses your default `yt-dlp` configuration; make sure cookies,
+  JavaScript runtime and any PO token provider work when the helper is started (for a
+  systemd service, set `PATH` if `node` or similar tools live outside the default path).
+- **A paired track plays the local audio instead of the video**: playback of the video
+  failed and Rufin fell back to the local file. Check the helper log, press **Check helper**,
+  and verify the source URL with `yt-dlp`.
+- **Thumbnails do not load**: the manifest only allows `i.ytimg.com` for cover images.
+  Checks and stream requests go through the helper.
+
+## Development checks
+
+```sh
+luau-lsp analyze --definitions=../rufin.d.luau main.luau
+python3 -m py_compile helper/rufin_youtube_helper.py
+```
