@@ -185,16 +185,25 @@ local function cached_videos(): { any }
     return {}
 end
 
+local function remember_videos(answer: any): any
+    if type(answer) == "table" and type((answer :: any).videos) == "table" then
+        rufin.storage.set({ key = KEY_VIDEOS, value = (answer :: any).videos })
+    end
+    return answer
+end
+
 --- Asks the helper to read the `video` tag of these local files and remembers the videos.
 local function scan_tags(local_ids: { string }): any
     if #local_ids == 0 then
         return { ok = true, changed = false, files = {}, videos = cached_videos(), scanned = 0 }
     end
-    local answer = call_helper("/tags", { files = local_ids }, 240)
-    if type(answer) == "table" and type((answer :: any).videos) == "table" then
-        rufin.storage.set({ key = KEY_VIDEOS, value = (answer :: any).videos })
-    end
-    return answer
+    return remember_videos(call_helper("/tags", { files = local_ids }, 240))
+end
+
+--- Asks the helper to read its known files again, for when another source is selected in
+-- Rufin and `library.list` lists no local tracks.
+local function rescan_cached(): any
+    return remember_videos(call_helper("/rescan", {}, 240))
 end
 
 --- The videos from the helper, falling back to the last known list when it is stopped.
@@ -217,10 +226,11 @@ local function fetch_videos(): { any }
     return {}
 end
 
---- Reads the tags from the library's current local files and answers what the helper found.
+--- Reads the tags from the library's local files when Local is selected, or from the
+-- helper's known files otherwise, and answers what the helper found.
 local function scan_library_tags(): any
-    local rows = all_tracks()
-    local answer = scan_tags(local_track_ids(rows))
+    local local_ids = local_track_ids(all_tracks())
+    local answer = if #local_ids > 0 then scan_tags(local_ids) else rescan_cached()
     if type(answer) == "table" and type((answer :: any).videos) == "table" then
         return answer
     end
@@ -344,14 +354,25 @@ local function stream(id: string): any
     }
 end
 
-local function video_rows(rows: { any }): { [string]: string }
+--- The catalog URI of one of this service's tracks. Building it directly means pairing does
+-- not depend on which source is selected: `library.list` only lists the selected source's
+-- tracks.
+local function video_track_uri(source_id: string, video_id: string): string
+    return "rufin:source/track/"
+        .. rufin.text.url_encode(source_id)
+        .. "/"
+        .. rufin.text.url_encode("service:track:" .. video_id)
+end
+
+--- The video tracks of this service that are already in the catalog, by video ID.
+local function existing_video_rows(source_id: string, videos: { any }): { [string]: string }
     local found: { [string]: string } = {}
-    for _, row in rows do
-        local row_id = (row :: any).id
-        if type(row_id) == "string" then
-            local _, video_id = service_video_of(row_id)
-            if video_id ~= nil then
-                found[video_id] = row_id
+    for _, video in videos do
+        local video_id = video.id
+        if type(video_id) == "string" and is_video_id(video_id) and found[video_id] == nil then
+            local uri = video_track_uri(source_id, video_id)
+            if rufin.library.track(uri) ~= nil then
+                found[video_id] = uri
             end
         end
     end
@@ -410,7 +431,7 @@ local function do_sync(force: boolean): (string, boolean)
     local local_ids = local_track_ids(rows)
     local source_id = resolve_source(rows)
     if source_id == nil then
-        local scanned = scan_tags(local_ids)
+        local scanned = if #local_ids > 0 then scan_tags(local_ids) else rescan_cached()
         local ready = 0
         if type(scanned) == "table" and type((scanned :: any).videos) == "table" then
             ready = #(scanned :: any).videos
@@ -424,7 +445,7 @@ local function do_sync(force: boolean): (string, boolean)
         )
     end
 
-    local answer = scan_tags(local_ids)
+    local answer = if #local_ids > 0 then scan_tags(local_ids) else rescan_cached()
     local videos: { any } = {}
     if type(answer) == "table" and type((answer :: any).videos) == "table" then
         videos = (answer :: any).videos
@@ -438,7 +459,7 @@ local function do_sync(force: boolean): (string, boolean)
         end
     end
 
-    local existing = video_rows(rows)
+    local existing = existing_video_rows(source_id, videos)
     local new_videos = 0
     for _, video in videos do
         local video_id = video.id
@@ -480,12 +501,19 @@ local function do_sync(force: boolean): (string, boolean)
     local needs_refresh = new_videos > 0 or unresolved > 0
     rufin.storage.set({ key = KEY_PENDING, value = needs_refresh })
 
+    local scanned_count = #local_ids
+    if scanned_count == 0 and type(answer) == "table" then
+        scanned_count = tonumber((answer :: any).scanned) or 0
+    end
     local message = string.format(
         "YouTube: scanned %d local tracks, %d tagged, paired %d",
-        #local_ids,
+        scanned_count,
         tagged,
         paired
     )
+    if scanned_count == 0 and tagged == 0 then
+        message ..= ". Select Local and press Pair tagged videos once so the helper can read your files"
+    end
     if new_videos > 0 then
         message ..= string.format(
             ", %d new videos need a resync (select YouTube, then Resync Library / F5)",

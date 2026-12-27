@@ -5,7 +5,8 @@ The Rufin plugin sandbox cannot run yt-dlp or read tags from arbitrary files, so
 local server does both:
 
   POST /tags              read the `video` tag of the given local file URIs
-  GET  /videos            videos discovered by the last tag scan
+  POST /rescan            read the tags again for every file the helper already knows
+  GET  /videos            videos and file URIs discovered by the last tag scan
   GET  /prepare?id=&q=    resolve (or download and merge) a video before playback
   GET  /stream?id=&q=     proxy the video with HTTP Range support
   GET  /health            whether the helper and yt-dlp are ready
@@ -43,7 +44,7 @@ try:
 except Exception:  # pragma: no cover - reported at runtime
     mutagen = None
 
-VERSION = "0.1.0"
+VERSION = "0.1.1"
 CACHE_VERSION = 1
 QUALITIES = ("best", "1080", "720", "480", "360")
 VIDEO_ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
@@ -332,6 +333,21 @@ class State:
     def list_videos(self) -> list[dict[str, Any]]:
         with self.lock:
             return list(self.videos)
+
+    def tagged_files(self) -> dict[str, str]:
+        """The cached file URI -> YouTube video ID map for every file with a video tag."""
+        with self.lock:
+            return {
+                uri: entry["video"]
+                for uri, entry in self.files.items()
+                if isinstance(entry.get("video"), str) and entry["video"]
+            }
+
+    def rescan_known(self) -> dict[str, Any]:
+        """Reads the tags again for every file the helper read before."""
+        with self.lock:
+            uris = list(self.files.keys())
+        return self.scan_tags(uris)
 
     def run_yt_dlp(self, arguments: list[str], timeout: float) -> str:
         command = [self.yt_dlp, *arguments]
@@ -733,7 +749,14 @@ class Handler(BaseHTTPRequestHandler):
                 )
                 return
             if path == "/videos" and self.command in ("GET", "HEAD"):
-                json_response(self, 200, {"videos": self.state.list_videos()})
+                json_response(
+                    self,
+                    200,
+                    {
+                        "videos": self.state.list_videos(),
+                        "files": self.state.tagged_files(),
+                    },
+                )
                 return
             if path == "/tags" and self.command == "POST":
                 body = self.read_json()
@@ -742,6 +765,10 @@ class Handler(BaseHTTPRequestHandler):
                     json_response(self, 400, {"error": "expected { \"files\": [...] }"})
                     return
                 json_response(self, 200, self.state.scan_tags(files))
+                return
+            if path == "/rescan" and self.command == "POST":
+                # The body is empty or ignored: the helper rescans the files it already knows.
+                json_response(self, 200, self.state.rescan_known())
                 return
             if path == "/prepare" and self.command in ("GET", "HEAD"):
                 video_id, quality = self.video_params(params)

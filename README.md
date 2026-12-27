@@ -69,12 +69,18 @@ plays as usual. If the video cannot be opened, Rufin falls back to the local fil
 
 3. In Rufin: **Plugins → Add Source** and pick this folder.
 
-4. In Rufin: **Add Source → YouTube**. The first scan asks the helper to read the tags of
-   your local tracks, adds the tagged videos as video tracks in the new source, and pairs
-   them with their local tracks.
+4. In Rufin: **Add Source → YouTube**. The first scan adds the videos the helper found as
+   video tracks in the new source and pairs them with their local tracks.
 
-If the YouTube source was already added before the helper had read the tags, or if
-pairing has not run yet, open the plugin's settings and press **Pair tagged videos**.
+5. If nothing is paired yet, select **Local** as the current source, open the plugin's
+   settings and press **Pair tagged videos** once. This lets the helper read all your local
+   files. If it reports that new videos need a resync, select **YouTube** and run
+   **Resync Library** (main menu **☰ → Resync Library**, or **F5**); pairing then continues
+   automatically. Switch back to **Local** to play your music.
+
+Pairing and resyncing work with either source selected once the helper knows the files, but
+Rufin's `library.list` only lists the selected source's tracks, so the **Local** selection is
+what lets the helper discover files it has never seen before.
 
 ## Adding or changing tags later
 
@@ -82,20 +88,22 @@ Rufin refreshes the plugin's source by calling the plugin, and the plugin cannot
 refresh of its own source from inside a plugin call (Rufin runs both on the same sandboxed
 instance). So:
 
-- Newly tagged files are picked up when the YouTube source is resynced:
-  1. Select **YouTube** as the current source (main menu **☰ → Select Source → YouTube**, or the
-     source switcher in the sidebar).
+- **Changing the video tag of a file the helper already knows:**
+  1. Select **YouTube** as the current source (main menu **☰ → Select Source → YouTube**, or
+     the source switcher in the sidebar).
   2. Choose **Resync Library** in the main menu, or press **F5** (**Primary+R** on macOS).
      In the web UI, **Preferences → Sources → YouTube → Resync Library** does the same.
+     The helper rescans its known files during this scan, so the source gets the changed
+     tags, and pairing continues automatically; press **Pair tagged videos** if needed.
 
-  Rufin also checks service sources automatically each day. If you press **Pair tagged
-  videos** first, it tells you how many new videos need a resync. After the source is
-  resynced, pairing continues automatically; press **Pair tagged videos** if it does not.
-- Changing a tag from one video to another updates the pairing on the next
-  **Pair tagged videos** run.
-- Removing a `video` tag does not unpair the track automatically. Unpair it in Rufin, or
-  leave it as is. Pressing **Re-pair all tagged videos** pairs every currently tagged track
-  again, including videos you unpaired by hand.
+  Rufin also checks service sources automatically each day.
+- **Adding new music files:** select **Local** and press **Pair tagged videos** once, so the
+  helper sees the new files and their tags. If it reports that new videos need a resync,
+  select **YouTube** and run **Resync Library** as above. Pairing then continues
+  automatically. Then switch back to **Local** to play.
+- **Removing a `video` tag** does not unpair the track automatically. Unpair it in Rufin,
+  or leave it as is. Pressing **Re-pair all tagged videos** pairs every currently tagged
+  track again, including videos you unpaired by hand.
 
 ## Settings
 
@@ -107,8 +115,10 @@ instance). So:
   - *1080p / 720p / 480p / 360p* downloads the best video and audio separately, merges them
     with `yt-dlp`/`ffmpeg`, and caches the result in the helper's cache directory. The first
     play of a video waits for that download; later plays start at once and seek normally.
-- **Pair tagged videos**: reads tags, pairs tracks whose videos are already in the source,
-  and reports how many new videos need a resync.
+- **Pair tagged videos**: reads tags (or has the helper rescan its known files when another
+  source is selected), pairs tracks whose videos are already in the source, and reports how
+  many new videos need a resync. With **Local** selected it also discovers files the helper
+  has not seen before.
 - **Re-pair all tagged videos**: overrides manual unpairing and pairs every tagged track.
 - **Check helper**: shows whether the helper is reachable, how many videos it knows, and
   whether `mutagen` is available.
@@ -124,8 +134,9 @@ local file URIs, so it cannot be used as a general proxy:
 | Endpoint | Purpose |
 | --- | --- |
 | `GET /health` | Helper status, `yt-dlp` path, `mutagen` availability, known video count |
-| `GET /videos` | Videos discovered in the last tag scan |
+| `GET /videos` | Videos and the tagged `file URI → video ID` map from the last scan |
 | `POST /tags` | `{ "files": ["file:///...", ...] }` — reads `video` tags and returns `{ files, videos, changed }` |
+| `POST /rescan` | Reads the tags again for every file the helper already knows; returns `{ files, videos, changed }` |
 | `GET /prepare?id=<videoId>&q=<quality>` | Resolves the stream (or downloads/merges it for a fixed quality) |
 | `GET /stream?id=<videoId>&q=<quality>` | Streams the media with HTTP `Range` support |
 
