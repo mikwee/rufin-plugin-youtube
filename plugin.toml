@@ -1,0 +1,80 @@
+id = "youtube"
+name = "YouTube"
+version = "0.1.0"
+level = 1
+summary = "Music videos from the video tags of local tracks, paired with the tracks"
+description = """
+Reads the `video` tag of local tracks, adds those YouTube videos to Rufin as a source, and
+pairs each video with its track. With the Video toggle on, Rufin plays the music video in
+place of the local track; with it off, the local audio plays.
+
+This plugin needs the small helper program in its `helper` folder, running on the same
+machine. The helper reads the tags and resolves streams with your own yt-dlp installation
+and configuration. See the plugin's README for how to start it.
+
+Add the YouTube source from Add Source first. New tags are picked up when that source is
+refreshed (Sources → YouTube → Refresh); pairing then continues by itself.
+"""
+author = "mikwee"
+license = "MIT"
+tags = ["video", "streaming"]
+
+[[adds]]
+place = "service"
+
+[[adds]]
+place = "library"
+
+[access]
+internet = ["i.ytimg.com"]
+library = true
+
+[[setting]]
+key = "server"
+kind = "server-address"
+label = "Helper address"
+description = "Where rufin-youtube-helper listens. Leave empty for http://127.0.0.1:8765."
+group = "Helper"
+
+[[setting]]
+key = "quality"
+kind = "choice"
+label = "Video quality"
+description = "The single-file choice starts at once. Higher qualities download and merge the video once, the first time it plays."
+choices = [
+    { value = "best", label = "Best single file (starts at once)" },
+    { value = "1080", label = "1080p (downloads once)" },
+    { value = "720", label = "720p (downloads once)" },
+    { value = "480", label = "480p (downloads once)" },
+    { value = "360", label = "360p (downloads once)" },
+]
+default = "best"
+group = "Playback"
+
+[[setting]]
+key = "sync"
+kind = "button"
+label = "Pair tagged videos"
+description = "Reads the video tags of local tracks again and pairs every tagged track whose video is already in the YouTube source. If new videos were found, refresh the YouTube source in Sources and they pair automatically."
+action = "sync_now"
+group = "Actions"
+
+[[setting]]
+key = "sync_all"
+kind = "button"
+label = "Re-pair all tagged videos"
+description = "Pairs every tagged track again, including videos you unpaired by hand."
+action = "sync_all"
+group = "Actions"
+
+[[setting]]
+key = "check"
+kind = "button"
+label = "Check helper"
+description = "Asks the helper whether it is running and how many videos it knows."
+action = "check_helper"
+group = "Actions"
+
+[[timer]]
+function = "timer_sync"
+daily = "03:30"
