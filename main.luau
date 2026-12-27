@@ -342,14 +342,67 @@ local function artist(_id: string): any
     return nil
 end
 
+local function video_title(video_id: string): string
+    for _, video in cached_videos() do
+        if tostring(video.id) == video_id then
+            local title = video.title
+            if type(title) == "string" and title ~= "" then
+                return title
+            end
+        end
+    end
+    return video_id
+end
+
 local function stream(id: string): any
     local quality = quality_setting()
     local encoded_id = rufin.text.url_encode(id)
     local encoded_quality = rufin.text.url_encode(quality)
-    local timeout = if quality == "best" then 240 else 1800
-    call_helper("/prepare?id=" .. encoded_id .. "&q=" .. encoded_quality, nil, timeout)
+    local query = "id=" .. encoded_id .. "&q=" .. encoded_quality
+    local base = helper_base()
+
+    local ready = false
+    local status_ok, status = pcall(call_helper, "/status?" .. query, nil, 15)
+    if status_ok and type(status) == "table" and (status :: any).ready == true then
+        ready = true
+    end
+
+    if not ready then
+        local title = video_title(id)
+        local loading = "Loading video “" .. title .. "”…"
+        if quality ~= "best" then
+            loading = "Loading video “" .. title .. "” (the first play downloads it)…"
+        end
+        rufin.notice.show(loading)
+        call_helper("/prepare/start?" .. query, {}, 30)
+        local last_shown = rufin.time.now()
+        while not ready do
+            rufin.time.sleep(0.5)
+            local answer = call_helper("/status?" .. query, nil, 15)
+            if type(answer) == "table" then
+                local state = answer :: any
+                if state.ready == true then
+                    ready = true
+                    break
+                end
+                if type(state.error) == "string" and state.error ~= "" then
+                    error("YouTube helper: " .. state.error, 0)
+                end
+                if state.pending == false then
+                    -- The helper may have restarted while this playback was waiting.
+                    call_helper("/prepare/start?" .. query, {}, 30)
+                end
+            end
+            local now = rufin.time.now()
+            if now - last_shown >= 2 then
+                rufin.notice.show(loading)
+                last_shown = now
+            end
+        end
+    end
+
     return {
-        url = helper_base() .. "/stream?id=" .. encoded_id .. "&q=" .. encoded_quality,
+        url = base .. "/stream?" .. query,
         expires = 3600,
     }
 end

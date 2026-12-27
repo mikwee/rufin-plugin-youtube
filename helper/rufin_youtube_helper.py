@@ -8,6 +8,8 @@ local server does both:
   POST /rescan            read the tags again for every file the helper already knows
   GET  /videos            videos and file URIs discovered by the last tag scan
   GET  /prepare?id=&q=    resolve (or download and merge) a video before playback
+  POST /prepare/start     start the same preparation in the background
+  GET  /status?id=&q=     whether that preparation is ready, still working, or failed
   GET  /stream?id=&q=     proxy the video with HTTP Range support
   GET  /health            whether the helper and yt-dlp are ready
 
@@ -44,7 +46,7 @@ try:
 except Exception:  # pragma: no cover - reported at runtime
     mutagen = None
 
-VERSION = "0.1.1"
+VERSION = "0.1.2"
 CACHE_VERSION = 1
 QUALITIES = ("best", "1080", "720", "480", "360")
 VIDEO_ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
@@ -228,6 +230,8 @@ class State:
         self.videos: list[dict[str, Any]] = []
         self.prepared: dict[tuple[str, str], dict[str, Any]] = {}
         self.prepare_locks: dict[tuple[str, str], threading.Lock] = {}
+        self.pending: set[tuple[str, str]] = set()
+        self.errors: dict[tuple[str, str], str] = {}
         self.load_cache()
 
     def load_cache(self) -> None:
@@ -494,7 +498,53 @@ class State:
                 record = self.prepare_merge(video_id, quality)
             with self.lock:
                 self.prepared[key] = record
+                self.errors.pop(key, None)
             return record
+
+    def start_prepare(self, video_id: str, quality: str) -> dict[str, Any]:
+        """Starts preparing a video in the background, or says it is already ready."""
+        key = (video_id, quality)
+        with self.lock:
+            record = self.prepared.get(key)
+            if record is not None and self.usable(record):
+                self.errors.pop(key, None)
+                return {"ok": True, "ready": True}
+            self.errors.pop(key, None)
+            if key in self.pending:
+                return {"ok": True, "ready": False}
+            self.pending.add(key)
+
+        def work() -> None:
+            try:
+                self.ensure(video_id, quality)
+                with self.lock:
+                    self.errors.pop(key, None)
+            except Exception as error:
+                with self.lock:
+                    self.errors[key] = str(error)
+                log(f"preparing {video_id} ({quality}) failed: {error}")
+            finally:
+                with self.lock:
+                    self.pending.discard(key)
+
+        threading.Thread(
+            target=work,
+            name=f"prepare-{video_id}-{quality}",
+            daemon=True,
+        ).start()
+        return {"ok": True, "ready": False}
+
+    def prepare_status(self, video_id: str, quality: str) -> dict[str, Any]:
+        key = (video_id, quality)
+        with self.lock:
+            record = self.prepared.get(key)
+            if record is not None and self.usable(record):
+                self.errors.pop(key, None)
+                return {"ok": True, "ready": True}
+            error = self.errors.get(key)
+            if error:
+                return {"ok": False, "ready": False, "error": error}
+            return {"ok": True, "ready": False, "pending": key in self.pending}
 
     def usable(self, record: dict[str, Any]) -> bool:
         if record.get("kind") == "muxed":
@@ -783,6 +833,14 @@ class Handler(BaseHTTPRequestHandler):
                         + urllib.parse.urlencode({"id": video_id, "q": quality}),
                     },
                 )
+                return
+            if path == "/prepare/start" and self.command == "POST":
+                video_id, quality = self.video_params(params)
+                json_response(self, 200, self.state.start_prepare(video_id, quality))
+                return
+            if path == "/status" and self.command in ("GET", "HEAD"):
+                video_id, quality = self.video_params(params)
+                json_response(self, 200, self.state.prepare_status(video_id, quality))
                 return
             if path == "/stream" and self.command in ("GET", "HEAD"):
                 video_id, quality = self.video_params(params)

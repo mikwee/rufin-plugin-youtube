@@ -126,6 +126,10 @@ instance). So:
 The plugin remembers which pairs it applied, so a video you unpair in Rufin is not silently
 paired again unless you press **Re-pair all tagged videos**.
 
+The first play of a video waits a few seconds while `yt-dlp` resolves it; meanwhile Rufin
+shows a **YouTube: Loading video “…”** toast, refreshed until the video starts. Once resolved
+(or once a fixed-quality download is cached), later plays return at once without a toast.
+
 ## Helper endpoints
 
 The helper only accepts requests on localhost and only deals in search-free video IDs and
@@ -137,7 +141,9 @@ local file URIs, so it cannot be used as a general proxy:
 | `GET /videos` | Videos and the tagged `file URI → video ID` map from the last scan |
 | `POST /tags` | `{ "files": ["file:///...", ...] }` — reads `video` tags and returns `{ files, videos, changed }` |
 | `POST /rescan` | Reads the tags again for every file the helper already knows; returns `{ files, videos, changed }` |
-| `GET /prepare?id=<videoId>&q=<quality>` | Resolves the stream (or downloads/merges it for a fixed quality) |
+| `GET /prepare?id=<videoId>&q=<quality>` | Resolves the stream (or downloads/merges it for a fixed quality) synchronously |
+| `POST /prepare/start?id=<videoId>&q=<quality>` | Starts that preparation in the background |
+| `GET /status?id=<videoId>&q=<quality>` | Whether the preparation is ready, still working, or failed |
 | `GET /stream?id=<videoId>&q=<quality>` | Streams the media with HTTP `Range` support |
 
 ## Troubleshooting

@@ -1,6 +1,6 @@
 id = "youtube"
 name = "YouTube"
-version = "0.1.1"
+version = "0.1.2"
 level = 1
 summary = "Music videos from the video tags of local tracks, paired with the tracks"
 description = """
