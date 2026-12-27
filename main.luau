@@ -27,7 +27,14 @@ end
 
 local function quality_setting(): string
     local value = rufin.settings.get("quality")
-    if value == "best" or value == "1080" or value == "720" or value == "480" or value == "360" then
+    if
+        value == "best"
+        or value == "single"
+        or value == "1080"
+        or value == "720"
+        or value == "480"
+        or value == "360"
+    then
         return value :: string
     end
     return "best"
@@ -370,8 +377,8 @@ local function stream(id: string): any
     if not ready then
         local title = video_title(id)
         local loading = "Loading video “" .. title .. "”…"
-        if quality ~= "best" then
-            loading = "Loading video “" .. title .. "” (the first play downloads it)…"
+        if quality ~= "single" then
+            loading = "Loading video “" .. title .. "” (the first play downloads and merges it)…"
         end
         rufin.notice.show(loading)
         call_helper("/prepare/start?" .. query, {}, 30)

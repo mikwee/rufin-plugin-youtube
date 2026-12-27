@@ -46,9 +46,9 @@ try:
 except Exception:  # pragma: no cover - reported at runtime
     mutagen = None
 
-VERSION = "0.1.2"
+VERSION = "0.2.0"
 CACHE_VERSION = 1
-QUALITIES = ("best", "1080", "720", "480", "360")
+QUALITIES = ("best", "single", "1080", "720", "480", "360")
 VIDEO_ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
 
 # YouTube links found in a file's `video` tag.
@@ -430,25 +430,29 @@ class State:
         }
 
     def prepare_merge(self, video_id: str, quality: str) -> dict[str, Any]:
-        height = int(quality)
         existing = self.find_merged(video_id, quality)
         if existing is not None:
             return {"kind": "file", "path": str(existing)}
 
+        if quality == "best":
+            height_clause = ""
+            description = "best available"
+        else:
+            height = int(quality)
+            height_clause = f"[height<={height}]"
+            description = f"up to {quality}p"
         output_template = str(self.merged_dir / f"{video_id}-{quality}.%(ext)s")
-        selector = (
-            f"bestvideo[height<={height}][ext=mp4]+bestaudio[ext=m4a]/"
-            f"bestvideo[height<={height}]+bestaudio/"
-            f"best[height<={height}]/best"
-        )
-        log(f"downloading {video_id} up to {quality}p (first play; cached afterwards)")
+        # bestvideo picks the highest resolution/fps/quality video YouTube offers at all;
+        # bestaudio picks its best audio. mp4 is preferred when the codecs fit, else mkv.
+        selector = f"bestvideo{height_clause}+bestaudio/best{height_clause}/best"
+        log(f"downloading {video_id} ({description}; first play, cached afterwards)")
         self.run_yt_dlp(
             [
                 "--no-playlist",
                 "--no-warnings",
                 "--no-progress",
                 "--merge-output-format",
-                "mp4",
+                "mp4/mkv",
                 "-f",
                 selector,
                 "-o",
@@ -489,11 +493,11 @@ class State:
             if not force and record is not None and self.usable(record):
                 return record
             log(f"preparing {video_id} ({quality})")
-            if quality == "best":
+            if quality == "single":
                 record = self.resolve_best(video_id)
                 if record is None:
                     log(f"{video_id} has no single-file format; downloading and merging")
-                    record = self.prepare_merge(video_id, "1080")
+                    record = self.prepare_merge(video_id, "best")
             else:
                 record = self.prepare_merge(video_id, quality)
             with self.lock:

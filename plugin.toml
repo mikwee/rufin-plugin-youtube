@@ -1,6 +1,6 @@
 id = "youtube"
 name = "YouTube"
-version = "0.1.2"
+version = "0.2.0"
 level = 1
 summary = "Music videos from the video tags of local tracks, paired with the tracks"
 description = """
@@ -43,13 +43,14 @@ group = "Helper"
 key = "quality"
 kind = "choice"
 label = "Video quality"
-description = "The single-file choice starts at once. Higher qualities download and merge the video once, the first time it plays."
+description = "Best available downloads YouTube's highest-quality video and best audio and merges them on first play; later plays are instant. Lower caps trade quality for download size. Fastest single file starts at once at whatever progressive quality YouTube offers."
 choices = [
-    { value = "best", label = "Best single file (starts at once)" },
-    { value = "1080", label = "1080p (downloads once)" },
-    { value = "720", label = "720p (downloads once)" },
-    { value = "480", label = "480p (downloads once)" },
-    { value = "360", label = "360p (downloads once)" },
+    { value = "best", label = "Best available (downloads & merges first time)" },
+    { value = "1080", label = "Up to 1080p (downloads & merges first time)" },
+    { value = "720", label = "Up to 720p (downloads & merges first time)" },
+    { value = "480", label = "Up to 480p (downloads & merges first time)" },
+    { value = "360", label = "Up to 360p (downloads & merges first time)" },
+    { value = "single", label = "Fastest single file (no merge)" },
 ]
 default = "best"
 group = "Playback"

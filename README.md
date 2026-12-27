@@ -109,12 +109,15 @@ instance). So:
 
 - **Helper address**: where the helper listens. Leave empty for `http://127.0.0.1:8765`.
 - **Video quality**:
-  - *Best single file* starts immediately and serves the best progressive (video + audio in
-    one file) format `yt-dlp` reports. Depending on YouTube and your cookies this is often
-    360p or 720p.
-  - *1080p / 720p / 480p / 360p* downloads the best video and audio separately, merges them
-    with `yt-dlp`/`ffmpeg`, and caches the result in the helper's cache directory. The first
-    play of a video waits for that download; later plays start at once and seek normally.
+  - *Best available* (default) downloads the highest-quality video YouTube offers and the
+    best audio separately, merges them with `yt-dlp`/`ffmpeg`, and caches the result in the
+    helper's cache directory. There is no resolution cap; the first play waits for the
+    download, later plays start at once and seek normally.
+  - *Up to 1080p / 720p / 480p / 360p* do the same with a resolution cap, trading quality for
+    a smaller/faster first download.
+  - *Fastest single file* skips the merge and starts immediately with the best progressive
+    (video + audio already in one file) stream `yt-dlp` reports. YouTube often caps those at
+    360p/480p.
 - **Pair tagged videos**: reads tags (or has the helper rescan its known files when another
   source is selected), pairs tracks whose videos are already in the source, and reports how
   many new videos need a resync. With **Local** selected it also discovers files the helper
@@ -126,9 +129,9 @@ instance). So:
 The plugin remembers which pairs it applied, so a video you unpair in Rufin is not silently
 paired again unless you press **Re-pair all tagged videos**.
 
-The first play of a video waits a few seconds while `yt-dlp` resolves it; meanwhile Rufin
+The first play of a video waits while `yt-dlp` resolves and merges it; meanwhile Rufin
 shows a **YouTube: Loading video “…”** toast, refreshed until the video starts. Once resolved
-(or once a fixed-quality download is cached), later plays return at once without a toast.
+(or once a merged download is cached), later plays return at once without a toast.
 
 ## Helper endpoints
 
