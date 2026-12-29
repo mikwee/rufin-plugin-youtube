@@ -45,26 +45,23 @@ plays as usual. If the video cannot be opened, Rufin falls back to the local fil
    `~/.cache/rufin-youtube-helper` (tags and, for download-once qualities, merged videos).
    Use `--port`, `--cache-dir`, `--yt-dlp` or `--yt-dlp-timeout` to change the defaults.
 
-2. Optional: keep the helper running with a systemd user service. Adjust the paths to match
-   where you cloned this repository and where `yt-dlp` is installed:
-
-   ```ini
-   # ~/.config/systemd/user/rufin-youtube-helper.service
-   [Unit]
-   Description=Rufin YouTube plugin helper
-   After=network-online.target
-
-   [Service]
-   ExecStart=/usr/bin/python3 %h/path/to/rufin-plugin-youtube/helper/rufin_youtube_helper.py --yt-dlp %h/.local/bin/yt-dlp
-   Restart=on-failure
-
-   [Install]
-   WantedBy=default.target
-   ```
+2. Optional: keep the helper running with the shipped systemd user service. Stop any
+   manually started helper first, adjust the paths in
+   `helper/rufin-youtube-helper.service` if your clone, `yt-dlp` or `node` live elsewhere,
+   then install and enable it:
 
    ```sh
+   mkdir -p ~/.config/systemd/user
+   cp helper/rufin-youtube-helper.service ~/.config/systemd/user/
    systemctl --user daemon-reload
    systemctl --user enable --now rufin-youtube-helper.service
+   ```
+
+   Check it and follow its log with:
+
+   ```sh
+   systemctl --user status rufin-youtube-helper
+   journalctl --user -u rufin-youtube-helper -f
    ```
 
 3. In Rufin: **Plugins → Add Source** and pick this folder.
