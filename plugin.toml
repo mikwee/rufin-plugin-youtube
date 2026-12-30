@@ -19,7 +19,7 @@ tagged videos with Local selected first so the helper can see them. Pairing then
 itself.
 """
 author = "mikwee"
-license = "MIT"
+license = "GPL-3.0-or-later"
 tags = ["video", "streaming"]
 
 [[adds]]
